@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101113"><meta name="description" content="Alaav connects communities with stray animals that need warmth and care.">
+<title>Alaav · Community rescue network</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="style.css">
+<script src="vendor/leaflet/leaflet.js" defer></script>
+<script src="config.js" defer></script><script type="module" src="app.js"></script>
+</head>
+<body>
+<a href="#main" class="skip">Skip to content</a>
+<div class="app-shell">
+<aside class="sidebar" aria-label="Primary navigation">
+<a class="brand" href="#overview"><span class="brand-mark" aria-hidden="true">✦</span><span>alaav<span class="brand-dot">.</span><small>COMMUNITY RESCUE</small></span></a>
+<nav class="side-nav">
+<span class="nav-caption">WORKSPACE</span>
+<a href="#overview" data-route="overview" class="active"><span class="nav-icon">⌂</span>Dashboard</a>
+<a href="#reports" data-route="reports"><span class="nav-icon">▤</span>Rescue board <span id="nav-count" class="nav-count">0</span></a>
+<a href="#map" data-route="map"><span class="nav-icon">⌖</span>Rescue map</a>
+<a href="#report" data-route="report"><span class="nav-icon">⊕</span>New report</a>
+<a href="#volunteer" data-route="volunteer"><span class="nav-icon">♙</span>Volunteer portal</a>
+<span class="nav-caption second">COMMUNITY</span>
+<a href="#care" data-route="care"><span class="nav-icon">♡</span>Winter care guide</a>
+<a href="#about" data-route="about"><span class="nav-icon">☁</span>AWS architecture</a>
+</nav>
+<div class="sidebar-bottom"><div class="warm-card"><span class="tiny-star">✳</span><strong>Every life matters.</strong><p>A little warmth can make all the difference.</p><a href="#report">Make a report <span>↗</span></a></div>
+<div class="team"><div class="team-avatar">N</div><div><strong>Team Nexora</strong><small>AWS Winter Hacks 2026</small></div></div></div>
+</aside>
+<div class="workspace">
+<header class="topbar"><div class="breadcrumbs"><button class="menu-btn icon-btn" id="mobile-menu" aria-label="Toggle navigation" aria-expanded="false">☰</button><span>Alaav</span><span class="slash">/</span><strong id="breadcrumb">Dashboard</strong></div><div class="header-actions"><span class="mode-pill" id="mode-pill"><i></i> Connecting</span><button class="button outline small" id="auth-button">Volunteer login</button></div></header>
+<main id="main" tabindex="-1">
+<section id="view-overview" class="view">
+<div class="page-head"><div><p class="eyebrow" id="date-line">WINTER RESCUE NETWORK</p><h1>Rescue operations<span class="heading-dot">.</span></h1><p>Locate animals in need, coordinate responders and track rescue progress.</p></div><a href="#report" class="button primary">＋ Report a stray</a></div>
+<div class="hero">
+<div class="hero-copy"><h2>A warm night<br>for every <em>stray.</em></h2><p>Connecting compassionate neighbors with animals that need warmth, safety and a helping hand.</p><a href="#map" class="button light">Open rescue map <span>↗</span></a></div>
+<div class="hero-photo" role="img" aria-label="A stray dog resting in warm winter sunlight"></div>
+</div>
+<div class="section-head metric-head"><div><h2>Rescue at a glance</h2><p id="scope-label">Loading AWS rescue reports</p></div><button class="text-button" data-refresh>↻ Refresh</button></div>
+<div class="metrics" id="metrics" aria-live="polite"></div>
+<div class="overview-grid">
+<section class="panel"><div class="section-head"><div><h2>Recent rescue activity</h2><p>Latest cases in the community</p></div><a class="text-button" href="#reports">View all ↗</a></div><div id="recent-list" class="recent-list"></div></section>
+<section class="panel"><div class="section-head"><div><h2>Response progress</h2><p>Status of loaded reports</p></div><span class="section-icon">◔</span></div><div id="progress-chart"></div><div class="panel-note">Every completed case brings a stray closer to safety.</div></section>
+</div>
+<section class="panel map-summary"><div class="map-summary-icon">⌖</div><div><h2>Locate a rescue</h2><p id="map-overview-count">Loading reports with map coordinates…</p></div><a href="#map" class="button outline">View interactive map ↗</a></section>
+<section class="callout"><div class="callout-icon">☼</div><div><h3>Cold nights, warmer hearts.</h3><p>Learn safe ways to support stray animals during winter.</p></div><a href="#care" class="button outline">Read care guide ↗</a></section>
+</section>
+<section id="view-reports" class="view" hidden>
+<div class="page-head"><div><p class="eyebrow">COMMUNITY RESPONSE</p><h1>Rescue board<span class="heading-dot">.</span></h1><p>Find open reports, track care and coordinate volunteer response.</p></div><a href="#report" class="button primary">＋ New report</a></div>
+<div class="panel board-toolbar"><label class="search-field"><span>⌕</span><input id="search" placeholder="Search animal, area or report ID" aria-label="Search reports"></label><label><span class="sr-only">Filter status</span><select id="status-filter"><option value="all">All statuses</option><option value="open">Open</option><option value="claimed">In progress</option><option value="resolved">Resolved</option></select></label><label><span class="sr-only">Filter priority</span><select id="priority-filter"><option value="all">All priorities</option><option value="urgent">Urgent</option><option value="high">High</option><option value="standard">Standard</option></select></label><button class="button outline" data-refresh>↻ Refresh</button></div>
+<div id="board-summary" class="board-summary" aria-live="polite"></div><div id="report-grid" class="report-grid"></div><button id="load-more" class="button outline" hidden>Load more</button>
+</section>
+<section id="view-map" class="view" hidden>
+<div class="page-head"><div><h1>Rescue map<span class="heading-dot">.</span></h1><p>Locate reported animal sightings and open a case for directions.</p></div><a href="#report" class="button primary">＋ Add rescue pin</a></div>
+<div class="map-layout">
+<section class="panel map-panel"><div class="section-head"><div><h2>Reported sightings</h2><p id="map-count" aria-live="polite">Loading map data…</p></div><button id="fit-map" class="button outline small">Fit all pins</button></div>
+<div id="rescue-map" class="map-canvas" role="region" aria-label="Interactive rescue sightings map"></div>
+<div id="map-message" class="helper" role="status"></div>
+<div class="map-legend"><span><i class="map-dot urgent-pin"></i>Urgent</span><span><i class="map-dot high-pin"></i>High</span><span><i class="map-dot standard-pin"></i>Standard</span><span><i class="map-dot resolved-pin"></i>Resolved</span></div>
+<p class="map-note">Pins mark a reported sighting, not a live animal tracker. Map imagery is provided by OpenStreetMap.</p></section>
+<aside class="panel map-sidebar"><div class="section-head"><div><h2>Rescue locations</h2><p>Select a case to focus its pin.</p></div></div><label class="map-filter">Show<select id="map-filter"><option value="active">Active cases</option><option value="all">All cases</option><option value="urgent">Urgent active</option><option value="resolved">Resolved</option></select></label><div id="map-list" class="map-list"></div><button id="map-load-more" class="button outline" hidden>Load more cases</button></aside>
+</div>
+</section>
+<section id="view-report" class="view" hidden>
+<div class="page-head"><div><p class="eyebrow">REPORT &amp; RESPOND</p><h1>Help starts here<span class="heading-dot">.</span></h1><p>Report a stray in need so the community can coordinate assistance.</p></div></div>
+<div class="report-layout"><section class="panel form-panel">
+<div class="section-head"><div><h2>Animal rescue report</h2><p>Fields marked * are required.</p></div><span class="section-icon">⊕</span></div>
+<form id="animal-form">
+<div class="form-row"><label>Animal type *<select name="animalType" required><option value="">Select animal</option><option>Dog</option><option>Puppy</option><option>Cat</option><option>Cattle</option><option>Other</option></select></label><label>Observed need *<select name="need" required><option value="">Select need</option><option value="cold">Cold / shivering</option><option value="shelter">Needs shelter</option><option value="food">Food / water</option><option value="injured">Injured / unwell</option><option value="danger">Immediate danger</option></select></label></div>
+<label>Public area or landmark *<input name="location" placeholder="e.g. Kalwa market, Thane" minlength="3" maxlength="120" required><small>Use a general public area, not a private address or phone number.</small></label>
+<fieldset class="pin-picker"><legend>Animal sighting location <span class="optional">(recommended)</span></legend>
+<p class="helper">Tap the map where the animal was seen, or use device GPS only if you are at the public sighting location.</p>
+<div class="pin-actions"><button type="button" class="button outline small" id="use-gps">◎ Use current GPS</button><button type="button" class="button outline small" id="clear-pin">Clear pin</button></div>
+<div id="picker-map" class="picker-canvas" role="region" aria-label="Choose animal sighting location on the map"></div>
+<div class="form-row coord-fields"><label>Latitude<input id="pin-lat" name="latitude" type="number" step="any" min="-90" max="90" placeholder="19.123456"></label><label>Longitude<input id="pin-lng" name="longitude" type="number" step="any" min="-180" max="180" placeholder="73.123456"></label></div>
+<p id="pin-message" class="helper" role="status">No map pin selected.</p>
+<label class="checkbox-row"><input type="checkbox" name="pinConsent" id="pin-consent"><span>I consent to making this animal sighting pin public. It is a public place, not a private home, sensitive shelter or someone's location.</span></label>
+</fieldset>
+<label>What did you observe? *<textarea name="condition" rows="5" placeholder="Describe the animal and situation. Avoid personal information." minlength="10" maxlength="600" required></textarea><small id="char-count">0 / 600 characters</small></label>
+<label>Animal photograph <span class="optional">(optional)</span><span class="upload-box"><span class="upload-symbol">⇧</span><strong>Choose a photo</strong><small>JPEG, PNG or WebP · up to 5 MB</small><input id="animal-image" type="file" accept="image/jpeg,image/png,image/webp"><img id="image-preview" alt="Selected animal photo" hidden></span></label>
+<div id="photo-message" class="helper" aria-live="polite"></div>
+<label class="checkbox-row"><input type="checkbox" required name="consent"><span>I understand the report is publicly visible and have not included private contact details or addresses.</span></label>
+<button type="submit" class="button primary submit" id="submit-report">Submit rescue report <span>→</span></button><p id="form-message" role="status"></p>
+</form></section><aside class="form-aside"><section class="panel priority-panel"><div class="section-icon">✦</div><h2>Priority preview</h2><p>Based on the selected observations, not an AI diagnosis.</p><div id="priority-preview" class="priority-result"><span class="status-chip standard">Standard</span><p>Select the animal and observed need to preview the response priority.</p></div></section><section class="panel"><h2>In immediate danger?</h2><p>Contact a nearby veterinarian or animal rescue organization directly. Do not wait for an online report to be reviewed. Approach cautiously and avoid putting yourself or the animal at risk.</p><a href="#care" class="text-button">View safe care tips ↗</a></section><section class="panel field-note"><h3>How it works</h3><ol><li>Share the animal’s situation.</li><li>A rules-based priority is assigned.</li><li>Authorized volunteers claim and resolve the case.</li></ol><p>In AWS mode, optional AI summarizes reports and email alerts can notify responders.</p></section></aside></div>
+</section>
+<section id="view-volunteer" class="view" hidden>
+<div class="page-head"><div><h1>Volunteer portal<span class="heading-dot">.</span></h1><p>Claim rescue cases, find the reported location and record outcomes.</p></div></div>
+<div id="volunteer-login" class="login-layout">
+<section class="panel login-panel">
+<div class="login-mark">✦</div><h2>Welcome, volunteer.</h2><p>Sign in with your invited ALAAV volunteer account to coordinate rescues.</p>
+<button type="button" class="button primary login-cta" id="start-auth">Continue to secure sign-in <span>→</span></button>
+<p class="auth-note">Your credentials are entered directly on the AWS Cognito sign-in page.</p>
+<div class="login-steps"><h3>First time here?</h3><ol><li>Ask Team Nexora's administrator to invite your email.</li><li>Check your inbox for your temporary password.</li><li>Sign in and choose a new password when prompted.</li></ol></div>
+</section>
+<aside class="login-image"><div><h2>Care is a team effort.</h2><p>Turn an animal sighting into a coordinated rescue response.</p></div></aside>
+</div>
+<div id="volunteer-dashboard" hidden>
+<div class="panel volunteer-profile"><div class="login-mark profile-mark">✓</div><div><h2 id="volunteer-name">Volunteer signed in</h2><p>Authorized rescue responder</p></div><button id="sign-out" class="button outline">Sign out</button></div>
+<div class="metrics volunteer-metrics" id="volunteer-metrics"></div>
+<div class="overview-grid volunteer-grid"><section class="panel"><div class="section-head"><div><h2>My claimed cases</h2><p>Cases assigned to your account in the loaded results.</p></div></div><div id="my-cases"></div></section><section class="panel"><div class="section-head"><div><h2>Available to claim</h2><p>Open reports waiting for a volunteer.</p></div><a class="text-button" href="#map">View map ↗</a></div><div id="available-cases"></div><a href="#reports" class="button outline" id="view-all-cases">View rescue board</a></section></div>
+</div>
+</section>
+<section id="view-care" class="view" hidden><div class="page-head"><div><p class="eyebrow">WINTER CARE</p><h1>Small acts, big warmth<span class="heading-dot">.</span></h1><p>Practical, cautious ways to help community animals.</p></div></div><div class="care-banner"><h2>Make the cold a little kinder.</h2><p>Start by observing from a safe distance and reaching out to local animal welfare professionals when help is needed.</p></div><div class="care-grid">
+<article class="panel care-card"><span class="care-icon">⌂</span><h2>Provide dry shelter</h2><p>Place a stable, weather-protected shelter with dry bedding in a safe, permitted spot away from traffic.</p></article>
+<article class="panel care-card"><span class="care-icon">♧</span><h2>Food and clean water</h2><p>Offer species-appropriate food and clean water in an accessible area. Avoid forcing an animal to eat.</p></article>
+<article class="panel care-card"><span class="care-icon">✚</span><h2>Seek professional help</h2><p>Injured, very weak or distressed animals need prompt attention from a veterinarian or trained rescuer.</p></article>
+<article class="panel care-card"><span class="care-icon">♡</span><h2>Respect their space</h2><p>Do not corner unfamiliar animals, force handling or place them near open flames or unsafe heaters.</p></article>
+</div><a href="#report" class="button primary">Report an animal →</a></section>
+<section id="view-about" class="view" hidden><div class="page-head"><div><p class="eyebrow">AWS WINTER HACKS 2026</p><h1>Built to scale care<span class="heading-dot">.</span></h1><p>Serverless architecture for Team Nexora's ALAAV project.</p></div></div><div class="panel architecture"><h2>Request and response flow</h2><div class="arch-flow"><div><b>Browser</b><small>Responsive interface</small></div><span>→</span><div><b>API Gateway + Lambda</b><small>HTTPS website delivery</small></div><span>→</span><div><b>API Gateway</b><small>HTTP API</small></div><span>→</span><div><b>Lambda</b><small>Validation + workflow</small></div></div><div class="arch-branches"><div><b>DynamoDB</b><small>Rescue reports</small></div><div><b>Amazon S3</b><small>Private photo uploads</small></div><div><b>Cognito</b><small>Volunteer identity</small></div><div><b>Amazon SNS</b><small>Optional priority alerts</small></div><div><b>OpenStreetMap</b><small>Interactive map tiles</small></div><div><b>Amazon Bedrock</b><small>Optional summaries</small></div><div><b>CloudWatch</b><small>Logs &amp; monitoring</small></div></div><p id="architecture-mode" class="panel-note">Website assets are served by AWS Lambda through an HTTPS API Gateway endpoint.</p></div><div class="care-grid"><article class="panel"><h2>Priority triage</h2><p>Deterministic, auditable rules assign priority from reported observations. AI never decides medical urgency.</p></article><article class="panel"><h2>Secure access</h2><p>JWT-authorized, invite-only volunteers update case status with conditional database writes.</p></article><article class="panel"><h2>Cloud-ready</h2><p>Infrastructure as code, configuration scripts, validation tests and deployment instructions are included.</p></article></div></section>
+<footer><span>alaav. <span class="muted">A warm night for every stray.</span></span><span>Team Nexora · AWS Winter Hacks 2026</span></footer>
+</main>
+</div></div>
+<dialog id="detail-dialog"><div id="detail-content"></div><button class="button outline" id="close-detail">Close</button></dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body></html>

@@ -1,0 +1,11 @@
+.aws-sam/
+.aws/
+samconfig.toml
+.env
+.env.*
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.pem
+*.key

@@ -1,0 +1,312 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: ALAAV - Professional rescue network with public AWS website, maps and volunteer sign-in
+Parameters:
+  CognitoDomainPrefix:
+    Type: String
+    Description: Globally unique lower-case Cognito domain prefix, e.g. alaav-nexora-12345
+    AllowedPattern: '[a-z0-9][a-z0-9-]{1,61}[a-z0-9]'
+  AlertEmail:
+    Type: String
+    Default: ''
+    Description: Optional email for urgent notifications; recipient must confirm subscription.
+  BedrockModelId:
+    Type: String
+    Default: ''
+    AllowedPattern: '(|amazon\.nova-micro-v1:0|amazon\.nova-lite-v1:0)'
+    Description: Optional regional Nova model ID. Leave empty for deterministic summaries.
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, '']]
+  EnableBedrock: !Not [!Equals [!Ref BedrockModelId, '']]
+Resources:
+  PhotoBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins:
+              - !GetAtt WebsiteApi.ApiEndpoint
+            AllowedMethods: [POST]
+            AllowedHeaders: ['*']
+            MaxAge: 300
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireUnclaimedUploads
+            Status: Enabled
+            Prefix: incoming/
+            ExpirationInDays: 1
+          - Id: ExpireReportPhotos
+            Status: Enabled
+            Prefix: reports/
+            ExpirationInDays: 90
+  PhotoBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref PhotoBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt PhotoBucket.Arn, !Sub '${PhotoBucket.Arn}/*']
+            Condition: {Bool: {'aws:SecureTransport': 'false'}}
+  ReportsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: id, AttributeType: S}
+        - {AttributeName: recordType, AttributeType: S}
+        - {AttributeName: createdAt, AttributeType: S}
+      KeySchema:
+        - {AttributeName: id, KeyType: HASH}
+      GlobalSecondaryIndexes:
+        - IndexName: ReportsByTime
+          KeySchema:
+            - {AttributeName: recordType, KeyType: HASH}
+            - {AttributeName: createdAt, KeyType: RANGE}
+          Projection: {ProjectionType: ALL}
+      SSESpecification: {SSEEnabled: true}
+      TimeToLiveSpecification: {AttributeName: expiresAt, Enabled: true}
+  RescueAlerts:
+    Type: AWS::SNS::Topic
+  EmailAlertSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties:
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+      TopicArn: !Ref RescueAlerts
+  VolunteerPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub '${AWS::StackName}-volunteers'
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      AdminCreateUserConfig: {AllowAdminCreateUserOnly: true}
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - {Name: verified_email, Priority: 1}
+  VolunteerClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref VolunteerPool
+      GenerateSecret: false
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email]
+      SupportedIdentityProviders: [COGNITO]
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      IdTokenValidity: 1
+      TokenValidityUnits: {IdToken: hours}
+      CallbackURLs:
+        - !Sub '${WebsiteApi.ApiEndpoint}/'
+      LogoutURLs:
+        - !Sub '${WebsiteApi.ApiEndpoint}/'
+  VolunteerDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      Domain: !Ref CognitoDomainPrefix
+      UserPoolId: !Ref VolunteerPool
+  RescueApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: '$default'
+      CorsConfiguration:
+        AllowOrigins:
+          - !GetAtt WebsiteApi.ApiEndpoint
+        AllowHeaders: [Content-Type, Authorization]
+        AllowMethods: [GET, POST, PATCH, OPTIONS]
+        MaxAge: 600
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
+      Auth:
+        Authorizers:
+          Volunteers:
+            IdentitySource: '$request.header.Authorization'
+            JwtConfiguration:
+              issuer: !Sub 'https://cognito-idp.${AWS::Region}.amazonaws.com/${VolunteerPool}'
+              audience: [!Ref VolunteerClient]
+  RescueExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'
+      Policies:
+        - PolicyName: AlaavDataAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+                Resource: !GetAtt ReportsTable.Arn
+              - Effect: Allow
+                Action: dynamodb:Query
+                Resource: !Sub '${ReportsTable.Arn}/index/ReportsByTime'
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource:
+                  - !Sub '${PhotoBucket.Arn}/incoming/*'
+                  - !Sub '${PhotoBucket.Arn}/reports/*'
+              - Effect: Allow
+                Action: sns:Publish
+                Resource: !Ref RescueAlerts
+  OptionalBedrockPolicy:
+    Type: AWS::IAM::Policy
+    Condition: EnableBedrock
+    Properties:
+      PolicyName: AlaavBedrockSummary
+      Roles: [!Ref RescueExecutionRole]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: bedrock:InvokeModel
+            Resource: !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${BedrockModelId}'
+  RescueFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/
+      Handler: handler.handler
+      Runtime: python3.13
+      MemorySize: 256
+      Timeout: 25
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref ReportsTable
+          PHOTO_BUCKET: !Ref PhotoBucket
+          ALERT_TOPIC: !Ref RescueAlerts
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+      Role: !GetAtt RescueExecutionRole.Arn
+      Events:
+        Health:
+          Type: HttpApi
+          Properties: {ApiId: !Ref RescueApi, Path: /health, Method: GET}
+        ListReports:
+          Type: HttpApi
+          Properties: {ApiId: !Ref RescueApi, Path: /reports, Method: GET}
+        VolunteerReports:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RescueApi
+            Path: /volunteer/reports
+            Method: GET
+            Auth: {Authorizer: Volunteers}
+        CreateReport:
+          Type: HttpApi
+          Properties: {ApiId: !Ref RescueApi, Path: /reports, Method: POST}
+        CreateUpload:
+          Type: HttpApi
+          Properties: {ApiId: !Ref RescueApi, Path: /uploads, Method: POST}
+        UpdateReport:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RescueApi
+            Path: '/reports/{id}'
+            Method: PATCH
+            Auth: {Authorizer: Volunteers}
+  RescueLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${RescueFunction}'
+      RetentionInDays: 14
+  WebsiteApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub '${AWS::StackName}-website'
+      ProtocolType: HTTP
+  WebsiteFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: website/
+      Handler: handler.handler
+      Runtime: python3.13
+      MemorySize: 128
+      Timeout: 10
+      Environment:
+        Variables:
+          API_BASE: !Sub 'https://${RescueApi}.execute-api.${AWS::Region}.amazonaws.com'
+          AUTH_DOMAIN: !Sub 'https://${CognitoDomainPrefix}.auth.${AWS::Region}.amazoncognito.com'
+          CLIENT_ID: !Ref VolunteerClient
+          WEBSITE_URL: !Sub '${WebsiteApi.ApiEndpoint}/'
+  WebsiteIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref WebsiteApi
+      IntegrationType: AWS_PROXY
+      IntegrationMethod: POST
+      IntegrationUri: !GetAtt WebsiteFunction.Arn
+      PayloadFormatVersion: '2.0'
+  WebsiteRootRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref WebsiteApi
+      RouteKey: 'GET /'
+      Target: !Sub 'integrations/${WebsiteIntegration}'
+  WebsiteAssetRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref WebsiteApi
+      RouteKey: 'GET /{proxy+}'
+      Target: !Sub 'integrations/${WebsiteIntegration}'
+  WebsiteInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref WebsiteFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${WebsiteApi}/*/GET/*'
+  WebsiteStage:
+    Type: AWS::ApiGatewayV2::Stage
+    DependsOn: [WebsiteRootRoute, WebsiteAssetRoute, WebsiteInvokePermission]
+    Properties:
+      ApiId: !Ref WebsiteApi
+      StageName: '$default'
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 40
+        ThrottlingRateLimit: 20
+  WebsiteLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${WebsiteFunction}'
+      RetentionInDays: 14
+Outputs:
+  WebsiteUrl:
+    Value: !Sub '${WebsiteApi.ApiEndpoint}/'
+  ApiUrl:
+    Value: !Sub 'https://${RescueApi}.execute-api.${AWS::Region}.amazonaws.com'
+  PhotoBucketName:
+    Value: !Ref PhotoBucket
+  UserPoolId:
+    Value: !Ref VolunteerPool
+  UserPoolClientId:
+    Value: !Ref VolunteerClient
+  AuthDomain:
+    Value: !Sub 'https://${CognitoDomainPrefix}.auth.${AWS::Region}.amazoncognito.com'
+  ReportTableName:
+    Value: !Ref ReportsTable
